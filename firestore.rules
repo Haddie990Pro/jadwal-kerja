@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'miftahadi.fitra@gmail.com';
+    }
+    function validApplication(id) {
+      let d = request.resource.data;
+      let schedule = get(/databases/$(database)/documents/publicSchedule/main).data;
+      return d.keys().hasAll(['date','month','site','worker','at','status'])
+        && d.keys().hasOnly(['date','month','site','worker','at','status'])
+        && d.date is string && d.month is string
+        && d.date.matches('2026-12-(0[1-9]|[12][0-9]|3[01])|2027-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+        && d.month.matches('[0-9]{4}-[0-9]{2}')
+        && d.date.matches(d.month + '-[0-9]{2}')
+        && d.site is string && d.worker is string
+        && id == d.date + '_' + d.worker
+        && d.at is int && d.status == 'pending'
+        && d.worker in schedule.workerIds
+        && d.date in schedule.slots
+        && d.site in schedule.slots[d.date]
+        && schedule.slots[d.date][d.site] > 0;
+    }
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /days/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /publicSchedule/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /signups/{id} {
+      allow read: if true;
+      allow create: if isAdmin() || validApplication(id);
+      allow update, delete: if isAdmin();
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

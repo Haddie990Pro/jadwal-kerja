@@ -151,6 +151,8 @@ details.admin>summary{padding:12px 16px;cursor:pointer;font-weight:500;color:var
 .addsite:hover{border-color:var(--line);color:var(--navy)}
 .cal.mymode .day:not(.has-me):not(.out){opacity:.45}
 
+/* approval status */
+.chip{flex-wrap:wrap}.chip-name{min-width:0;overflow-wrap:anywhere;flex:1}.status-mark{font-size:14px;font-weight:700;flex:none}.chip.pending{background:#fff5dc;border-left-color:#b68123}.chip.pending .status-mark{color:#996412}.chip.approved .status-mark{color:#3d7a64}.chip.rejected{background:#faeeec;border-left-color:#b4483c}.chip.rejected .status-mark{color:#b4483c}.chip.rejected .chip-name{text-decoration:line-through}.approval-actions{display:flex;gap:3px;align-items:center;width:100%;justify-content:flex-end}.approval-actions button{font:inherit;font-size:12px;min-width:25px;min-height:25px;border:1px solid var(--line);background:#fff;border-radius:4px;padding:2px 5px}.approval-actions .yes{color:var(--ok)}.approval-actions .no{color:var(--warn)}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:0 0 12px}.legend .yes{color:var(--ok)}.legend .wait{color:#996412}.legend .no{color:var(--warn)}
 /* summary */
 .sum{margin-top:30px}
 .sum h2{font-size:17px;color:var(--navy);margin:0 0 4px}
@@ -223,7 +225,7 @@ tr.meta td.open{color:var(--warn)}
  function login(){
   let el=document.getElementById('firebase-auth');if(!el){el=document.createElement('div');el.id='firebase-auth';document.body.appendChild(el)}
   el.hidden=false;
-  el.innerHTML='<div class="auth-box"><h2>管理者 / Admin</h2><p>Login khusus admin untuk mengubah jadwal BRC / MIF. Pengunjung lain dapat melihat tanpa login.</p>'+
+  el.innerHTML='<div class="auth-box"><h2>管理者 / Admin</h2><p>Login khusus admin untuk mengubah jadwal BRC / MIF. Pengunjung lain dapat mengajukan jadwal tanpa login.</p>'+
    '<form id="admin-login"><label>Email admin</label><input type="email" id="admin-email" autocomplete="username" required><label>Password</label><input type="password" id="admin-pass" autocomplete="current-password" required><p class="error" id="admin-error" role="status"></p><button type="button" id="admin-cancel">Batal / キャンセル</button> <button type="submit" class="primary">Masuk / ログイン</button></form></div>';
   document.getElementById('admin-cancel').onclick=close;
   document.getElementById('admin-login').onsubmit=async event=>{
@@ -244,7 +246,7 @@ tr.meta td.open{color:var(--warn)}
  window.claude={use:async which=>{
   if(which==='db'){
    if(!db)throw new Error('Firebase belum terkonfigurasi');
-   return {doc:path=>{const ref=db.doc(path);return {get:()=>ref.get(),set:v=>ref.set(v),delete:()=>ref.delete(),onSnapshot:(fn,err)=>ref.onSnapshot(fn,err)}},collection:path=>({onSnapshot:(fn,err)=>db.collection(path).onSnapshot(fn,err)})};
+   return {raw:db,doc:path=>{const ref=db.doc(path);return {get:()=>ref.get(),set:v=>ref.set(v),delete:()=>ref.delete(),onSnapshot:(fn,err)=>ref.onSnapshot(fn,err)}},collection:path=>({onSnapshot:(fn,err)=>db.collection(path).onSnapshot(fn,err)})};
   }
   if(which==='user')return {canEdit:async()=>!!adminUser,can:async()=>!!adminUser};
   if(which==='downloads')return {save:async({filename,data})=>{const b=new Blob([data],{type:filename.endsWith('.json')?'application/json':'text/html;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}};
@@ -321,6 +323,8 @@ const T={
 };
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
 let lang=ls("lang")==="ja"?"ja":"id";
+Object.assign(T.id,{filled:"Disetujui",pending:"Menunggu",approved:"Disetujui",rejected:"Ditolak",pendingCount:"Menunggu",available:"Slot tersedia",submitConfirm:"Ajukan jadwal ini?",submitted:"Pengajuan terkirim. Menunggu admin.",approvedMsg:"Jadwal disetujui.",rejectedMsg:"Jadwal ditolak.",full:"Slot sudah penuh atau ditutup.",duplicate:"Nama ini sudah terdaftar pada tanggal tersebut.",approve:"Setujui",reject:"Tolak",publish:"Sinkronkan slot publik",publishing:"Menyinkronkan slot…",published:"Slot publik tersinkron.",publishNeeded:"Admin perlu menyinkronkan slot publik sebelum pengajuan dibuka.",publishFail:"Sinkronisasi slot gagal. Coba tombol Sinkronkan slot publik.",shareHint:"Bagikan link kalender. Pekerja dapat mengajukan jadwal tanpa login.",open:"Belum disetujui",openRow:"Belum disetujui"});
+Object.assign(T.ja,{pending:"承認待ち",approved:"承認済み",rejected:"却下",pendingCount:"承認待ち",available:"応募可能枠",submitConfirm:"この勤務を申請しますか？",submitted:"申請しました。承認をお待ちください。",approvedMsg:"承認しました。",rejectedMsg:"却下しました。",full:"募集枠が満員または終了しています。",duplicate:"この日はすでに登録されています。",approve:"承認",reject:"却下",publish:"公開募集枠を同期",publishing:"同期中…",published:"公開募集枠を同期しました。",publishNeeded:"管理者が公開募集枠を同期するまで申請できません。",publishFail:"同期に失敗しました。再度お試しください。",shareHint:"リンクを共有してください。ログインなしで申請できます。",open:"未確定",openRow:"未確定"});
 const t=k=>T[lang][k]!==undefined?T[lang][k]:T.ja[k];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const okMonth=s=>MONTHS.includes(s);
@@ -329,7 +333,8 @@ const wdOf=date=>(new Date(date+"T00:00:00").getDay()+6)%7;
 const todayKey=dkey(new Date());
 
 let db=null,dl=null,isAdmin=false,canWrite=false,adminView=false,myOnly=false,dbMissing=false,slow=false,dbReady=false;
-let remoteInitialized=false,remoteSettings=null,remoteDays=null,remoteSignups=null;
+let remoteInitialized=false,remoteSettings=null,remoteDays=null,remoteSignups=null,publicSchedule=null,publishing=false;
+const writing=new Set();
 const baseline=window.SHIFT_BASELINE;
 let settings={title:"",sites:[],workers:[],patterns:[]};
 let days={},signups={};
@@ -364,9 +369,15 @@ function needs(date){
   for(const k in out)if(!(out[k]>0))delete out[k];
   return out;
 }
-function byDate(){
+const statusOf=s=>s.status||"approved"; // legacy assignments are confirmed
+const approved=s=>statusOf(s)==="approved";
+const active=s=>statusOf(s)!=="rejected";
+const statusIcon={pending:"◷",approved:"✓",rejected:"✕"};
+function publicCapacity(date,site){return Number(publicSchedule?.slots?.[date]?.[site])||0}
+function canApply(date,site){return !!(db&&dbReady&&!dbMissing&&remoteInitialized&&publicCapacity(date,site)>0&&needs(date)[site]>0)}
+function byDate(onlyApproved=false){
   const m={};
-  for(const [id,s] of Object.entries(signups)){(m[s.date]=m[s.date]||[]).push({id,...s})}
+  for(const [id,s] of Object.entries(signups)){if(onlyApproved&&!approved(s))continue;(m[s.date]=m[s.date]||[]).push({id,...s})}
   for(const k in m)m[k].sort((a,b)=>(a.at||0)-(b.at||0));
   return m;
 }
@@ -402,28 +413,85 @@ function setNeed(date,site,n){
   const body={date,month:date.slice(0,7),ov};
   if(empty)delete days[date];else days[date]=body;
   render();
-  return enqueue("days/"+date,()=>empty?db.doc("days/"+date).delete():db.doc("days/"+date).set(body));
+  return enqueue("days/"+date,async()=>{await (empty?db.doc("days/"+date).delete():db.doc("days/"+date).set(body));await publishSlots(false)});
 }
-function addSignup(date,site,wid){
-  if(!db||!wid||!isAdmin||!remoteInitialized)return;
-  const id=date+"_"+wid;if(signups[id])return;
-  const w=wById(wid);
-  if(w&&w.max>0&&!(isAdmin&&adminView)){
-    const cnt=Object.values(signups).filter(s=>s.worker===wid&&s.month===date.slice(0,7)).length;
-    if(cnt>=w.max){toast(t("overMax")(w.name,w.max));render();return}
-  }
-  const body={date,month:date.slice(0,7),site,worker:wid,at:Date.now()};
-  signups[id]=body;render();
-  return enqueue("signups/"+id,()=>db.doc("signups/"+id).set(body));
+// The published manifest is generated from saved Firestore data, not a browser draft.
+// It gives security rules an authoritative list of valid date/site/worker combinations.
+let publishQueue=Promise.resolve();
+function publishSlots(notify=true){
+ if(!db||!isAdmin||!remoteInitialized)return Promise.resolve();
+ const run=async()=>{
+  publishing=true;render();
+  try{
+   const [stSnap,daySnap]=await Promise.all([db.raw.doc("settings/main").get({source:"server"}),db.raw.collection("days").get({source:"server"})]);
+   if(!stSnap.exists)throw Error("settings missing");
+   const st=stSnap.data(), overrides={};daySnap.forEach(d=>{overrides[d.id]=d.data().ov||{}});
+   const slots={}, sites=new Set((st.sites||[]).map(x=>x.id));
+   for(const ym of MONTHS){const {last}=monthGrid(ym);for(let d=1;d<=last;d++){
+    const date=ym+"-"+pad(d), out={};
+    for(const p of st.patterns||[]){if(date>=p.from&&date<=p.until&&p.wd.includes(wdOf(date))&&!(p.skipHol&&HOL[date]))out[p.site]=p.needed}
+    Object.assign(out,overrides[date]||{});
+    for(const id of Object.keys(out))if(!sites.has(id)||!Number.isInteger(out[id])||out[id]<=0)delete out[id];
+    if(Object.keys(out).length)slots[date]=out;
+   }}
+   await db.raw.doc("publicSchedule/main").set({slots,workerIds:(st.workers||[]).map(w=>w.id)});
+   if(notify)toast(t("published"));
+  }catch(e){console.error(e);toast(t("publishFail"))}finally{publishing=false;render()}
+ };
+ publishQueue=publishQueue.then(run,run);return publishQueue;
+}
+async function addSignup(date,site,wid){
+ if(!wid||!wById(wid)||!canApply(date,site))return;
+ const id=date+"_"+wid;if(writing.has(id))return;
+ if(signups[id]){toast(t("duplicate"));render();return}
+ const cap=Math.min(needs(date)[site]||0,publicCapacity(date,site));
+ if(Object.values(signups).filter(x=>x.date===date&&x.site===site&&active(x)).length>=cap){toast(t("full"));render();return}
+ const w=wById(wid);
+ if(w.max>0&&Object.values(signups).filter(x=>x.worker===wid&&x.month===date.slice(0,7)&&active(x)).length>=w.max){toast(t("overMax")(w.name,w.max));render();return}
+ if(!confirm(t("submitConfirm")+"\n"+w.name+" · "+date+" · "+sName(site))){render();return}
+ writing.add(id);render();
+ try{
+  await db.raw.runTransaction(async tx=>{
+   const manifest=await tx.get(db.raw.doc("publicSchedule/main"));
+   const m=manifest.data()||{}, limit=m.slots?.[date]?.[site]||0;
+   if(!limit||!m.workerIds?.includes(wid))throw Error("FULL");
+   const refs=m.workerIds.map(w=>db.raw.doc("signups/"+date+"_"+w));
+   const docs=await Promise.all(refs.map(ref=>tx.get(ref)));
+   if(docs.some(d=>d.id===id&&d.exists))throw Error("DUPLICATE");
+   if(docs.filter(d=>d.exists&&d.data().site===site&&active(d.data())).length>=limit)throw Error("FULL");
+   tx.set(db.raw.doc("signups/"+id),{date,month:date.slice(0,7),site,worker:wid,at:Date.now(),status:"pending"});
+  });toast(t("submitted"));
+ }catch(e){console.error(e);toast(t(e.message==="FULL"?"full":e.message==="DUPLICATE"?"duplicate":"saveErr"))}
+ finally{writing.delete(id);render()}
+}
+async function decideSignup(id,status){
+ if(!db||!isAdmin||!remoteInitialized||writing.has(id)||!["approved","rejected"].includes(status))return;
+ const current=signups[id];if(!current)return;
+ writing.add(id);render();
+ try{
+  await db.raw.runTransaction(async tx=>{
+   const ref=db.raw.doc("signups/"+id), snap=await tx.get(ref);
+   if(!snap.exists)throw Error("MISSING");const v=snap.data();
+   if(status==="approved"){
+    const manifest=(await tx.get(db.raw.doc("publicSchedule/main"))).data()||{};
+    const limit=Math.min(manifest.slots?.[v.date]?.[v.site]||0,needs(v.date)[v.site]||0);
+    if(!limit||!manifest.workerIds?.includes(v.worker))throw Error("FULL");
+    const ids=[...new Set([...manifest.workerIds,...Object.values(signups).filter(x=>x.date===v.date).map(x=>x.worker)])];
+    const docs=await Promise.all(ids.map(w=>tx.get(db.raw.doc("signups/"+v.date+"_"+w))));
+    if(docs.filter(d=>d.exists&&d.id!==id&&d.data().site===v.site&&approved(d.data())).length>=limit)throw Error("FULL");
+   }
+   tx.update(ref,{status,reviewedAt:Date.now()});
+  });toast(t(status==="approved"?"approvedMsg":"rejectedMsg"));
+ }catch(e){console.error(e);toast(t(e.message==="FULL"?"full":"saveErr"))}finally{writing.delete(id);render()}
 }
 function removeSignup(id){
-  if(!db||!isAdmin||!remoteInitialized)return;delete signups[id];render();
+  if(!db||!isAdmin||!remoteInitialized||writing.has(id))return;
   return enqueue("signups/"+id,()=>db.doc("signups/"+id).delete());
 }
 function saveSettings(){
   if(!db||!isAdmin||!remoteInitialized)return;
   const body={title:settings.title||"",sites:settings.sites,workers:settings.workers,patterns:settings.patterns};
-  return enqueue("settings/main",()=>db.doc("settings/main").set(body));
+  return enqueue("settings/main",async()=>{await db.doc("settings/main").set(body);await publishSlots(false)});
 }
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
@@ -443,25 +511,26 @@ function render(){
    <select data-act="month" aria-label="month">${MONTHS.map(k=>{const [yy,mm]=k.split("-").map(Number);return `<option value="${k}"${k===month?" selected":""}>${esc(t("month")(yy,mm))}</option>`}).join("")}</select>
    <button class="iconbtn" data-act="next" aria-label="next"${mi>=MONTHS.length-1?" disabled":""}>›</button></div>
    <label class="langsel">${esc(t("langLabel"))}<select data-act="lang"><option value="id"${lang==="id"?" selected":""}>Bahasa Indonesia</option><option value="ja"${lang==="ja"?" selected":""}>日本語</option></select></label></header>`;
-  const myCnt=me?Object.values(signups).filter(s=>s.worker===me&&s.month===month).length:0;
+  const myCnt=me?Object.values(signups).filter(s=>s.worker===me&&s.month===month&&approved(s)).length:0;
   h+=`<div class="bar"><div class="who"><label for="me">${esc(t("me"))}</label><select class="field" id="me" data-act="me"><option value="">${esc(t("choose"))}</option>${settings.workers.map(w=>`<option value="${esc(w.id)}"${w.id===me?" selected":""}>${esc(w.name)}</option>`).join("")}</select>
    ${me&&wById(me)?`<span class="mine-count">${esc(t("meCount")(myCnt))}${wById(me).max>0?" / "+wById(me).max:""}</span><label class="switch"><input type="checkbox" data-act="myonly"${myOnly?" checked":""}>${esc(t("myOnly"))}</label>`:""}${settings.sites.length>1?`<label for="sitef" style="margin-left:8px">${esc(t("site"))}</label><select class="field" id="sitef" data-act="sitef"><option value="">${esc(t("all"))}</option>${settings.sites.map(s=>`<option value="${esc(s.id)}"${s.id===siteFilter?" selected":""}>${esc(s.name)}</option>`).join("")}</select>`:""}</div>
    <div class="spacer"></div>
    <div class="tools">${!admin?`<button class="btn" data-act="print">${esc(t("print"))}</button>`:""}
    <button class="btn" data-act="export">${esc(t("copyText"))}</button>
    <button class="btn ${admin?"":"primary "}lockbtn" data-act="${isAdmin?"lock":"unlockask"}">${esc(isAdmin?(lang==="ja"?"ログアウト":"Keluar admin"):(lang==="ja"?"管理者":"Admin"))}</button></div></div>`;
-  if(dbReady&&remoteInitialized)h+=`<div class="notice" style="border-left:3px solid #3d7a64"><b>オンライン共有 / Kalender online.</b> Semua pengunjung dapat melihat jadwal. Hanya admin yang login dapat mengedit; perubahan disimpan di Firebase.</div>`;
+  if(dbReady&&remoteInitialized)h+=`<div class="notice" style="border-left:3px solid #3d7a64"><b>オンライン共有 / Kalender online.</b> ${lang==="ja"?"ログインなしで勤務申請できます。承認・却下・募集枠の編集は管理者のみです。":"Pilih nama pada slot kosong tanpa login. Hanya admin dapat menyetujui, menolak, dan mengubah slot."}</div>`;
   else if(dbReady&&!remoteInitialized)h+=`<div class="notice warn"><b>元データのプレビュー / Pratinjau jadwal asli.</b> Data Desember 2026 berasal dari backup JSON, BELUM tersimpan di Firebase. Admin: klik Admin → menu backup → Impor untuk mengisi database. Jangan lakukan jika Firestore sudah memiliki data baru. ${isAdmin?`<button class="btn primary small" data-act="dbimport" style="margin-left:8px">Impor JSON asli / インポート</button>`:""}</div>`;
   if(dbMissing)h+=`<div class="notice warn">Firebase belum terhubung. Jadwal yang tampil adalah cadangan bawaan, tidak tersinkronisasi.</div>`;
   
   else if(!dbReady)h+=`<div class="notice">${esc(slow?t("slow"):t("loading"))}</div>`;
+  if(dbReady&&remoteInitialized&&!publicSchedule)h+=`<div class="notice warn">${esc(t("publishNeeded"))}</div>`;
   if(dbReady&&!settings.workers.length)h+=`<div class="notice">${esc(t("noWorkers"))}</div>`;
 
   // month stats
-  let need=0,filled=0;
+  let need=0,filled=0,pending=0,available=0;
   weeks.flat().forEach(d=>{if(!d)return;const k=dkey(d),nd=needs(k),list=sig[k]||[];
-    for(const s in nd){if(sById(siteFilter)&&s!==siteFilter)continue;need+=nd[s];filled+=Math.min(nd[s],list.filter(x=>x.site===s).length)}});
-  h+=`<div class="stats"><span><b>${need}</b>${esc(t("needAll"))}</span><span class="done"><b>${filled}</b>${esc(t("filled"))}</span><span class="open"><b>${need-filled}</b>${esc(t("open"))}</span></div>`;
+    for(const s in nd){if(sById(siteFilter)&&s!==siteFilter)continue;need+=nd[s];filled+=Math.min(nd[s],list.filter(x=>x.site===s&&approved(x)).length);pending+=list.filter(x=>x.site===s&&statusOf(x)==="pending").length;available+=Math.max(0,nd[s]-list.filter(x=>x.site===s&&active(x)).length)}});
+  h+=`<div class="stats"><span><b>${need}</b>${esc(t("needAll"))}</span><span class="done"><b>${filled}</b>${esc(t("filled"))}</span><span class="open"><b>${need-filled}</b>${esc(t("open"))}</span><span><b>${pending}</b>${esc(t("pendingCount"))}</span><span><b>${available}</b>${esc(t("available"))}</span></div><div class="legend"><span class="yes">✓ ${esc(t("approved"))}</span><span class="wait">◷ ${esc(t("pending"))}</span><span class="no">✕ ${esc(t("rejected"))}</span></div>`;
 
   if(admin)h+=adminPanel();
 
@@ -476,7 +545,7 @@ function render(){
     });
   });
   h+=`</div></div>`;
-  h+=summary(sig);
+  h+=summary(byDate(true));
   app.innerHTML=h;
   if(key){const n=app.querySelector(`[data-key="${CSS.escape(key)}"]`);if(n){n.focus();try{if(s0!=null)n.setSelectionRange(s0,s1)}catch(e){}}}
 }
@@ -487,7 +556,7 @@ function dayCell(k,d,di,wc,sig,admin){
   const siteIds=siteOrder(new Set([...Object.keys(nd),...list.filter(x=>!sf||x.site===sf).map(x=>x.site)]));
   const isWork=Object.keys(nd).length>0;
   const totalNeed=Object.values(nd).reduce((a,b)=>a+b,0);
-  const totalFill=siteIds.reduce((a,s)=>a+Math.min(nd[s]||0,list.filter(x=>x.site===s).length),0);
+  const totalFill=siteIds.reduce((a,s)=>a+Math.min(nd[s]||0,list.filter(x=>x.site===s&&approved(x)).length),0);
   const hol=HOL[k];const hasMe=me&&list.some(x=>x.worker===me);
   let h=`<div class="day${isWork?"":" off"}${wc}${hol?" hol":""}${k===todayKey?" today":""}${hasMe?" has-me":""}">`;
   h+=`<div class="dhead"><span class="dnum">${d.getDate()}<small>${esc(t("wd")[di])}</small></span>${isWork?`<span class="fill ${totalFill>=totalNeed?"ok":"need"}">${totalFill}/${totalNeed}</span>`:""}</div>`;
@@ -495,19 +564,19 @@ function dayCell(k,d,di,wc,sig,admin){
   if(!siteIds.length&&!admin)h+=`<span class="offlabel">${esc(t("off"))}</span>`;
   const takenToday=new Set(list.map(x=>x.worker));
   siteIds.forEach(s=>{
-    const n=nd[s]||0,here=list.filter(x=>x.site===s);
+    const n=nd[s]||0,here=list.filter(x=>x.site===s),confirmed=here.filter(approved).length,occupied=here.filter(active).length;
     h+=`<div class="site${sById(s)?"":" gone"}"><div class="site-h"><span class="site-name" title="${esc(sName(s))}">${esc(sName(s))}</span>`;
     if(admin)h+=`<span class="stepper"><button data-act="dec" data-date="${k}" data-site="${esc(s)}" aria-label="-">−</button><output>${n}</output><button data-act="inc" data-date="${k}" data-site="${esc(s)}" aria-label="+">＋</button></span>`;
-    else h+=`<span class="site-n${here.length<n?" need":""}">${Math.min(here.length,n)}/${n}</span>`;
+    else h+=`<span class="site-n${confirmed<n?" need":""}">${Math.min(confirmed,n)}/${n}</span>`;
     h+=`</div>`;
-    here.forEach((x,i)=>{
-      const mine=x.worker===me,canRm=canWrite&&!!db&&(admin||mine);
-      h+=`<div class="chip${mine?" me":""}${i>=n?" over":""}" style="--c:${esc(wColor(x.worker))}"><span>${esc(wName(x.worker))}</span>${canRm?`<button class="x" data-act="rm" data-id="${esc(x.id)}" aria-label="remove">×</button>`:""}</div>`;
+    here.forEach(x=>{
+      const mine=x.worker===me,st=statusOf(x),label=t(st),disabled=writing.has(x.id)?" disabled":"";
+      h+=`<div class="chip ${esc(st)}${mine?" me":""}" style="--c:${esc(wColor(x.worker))}" title="${esc(label)}"><span class="chip-name">${esc(wName(x.worker))}</span><span class="status-mark" aria-label="${esc(label)}">${statusIcon[st]||"?"}</span>${admin?`<div class="approval-actions">${st!=="approved"?`<button class="yes" data-act="approve" data-id="${esc(x.id)}" title="${esc(t("approve"))}" aria-label="${esc(t("approve"))}"${disabled}>✓</button>`:""}${st!=="rejected"?`<button class="no" data-act="reject" data-id="${esc(x.id)}" title="${esc(t("reject"))}" aria-label="${esc(t("reject"))}"${disabled}>✕</button>`:""}<button class="x" data-act="rm" data-id="${esc(x.id)}" title="${lang==="ja"?"削除":"Hapus"}" aria-label="remove"${disabled}>⌫</button></div>`:""}</div>`;
     });
-    for(let i=here.length;i<n;i++){
-      if(canWrite&&db&&settings.workers.length){
-        const opts=settings.workers.filter(w=>!takenToday.has(w.id)).sort((a,b)=>(b.id===me)-(a.id===me));
-        h+=`<select class="slot-select" data-act="assign" data-date="${k}" data-site="${esc(s)}" aria-label="${esc(t("pick"))}"><option value="">${esc(t("pick"))}</option>${opts.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}${w.id===me?" "+esc(t("yours")):""}</option>`).join("")}</select>`;
+    for(let i=occupied;i<n;i++){
+      if(canApply(k,s)&&i<publicCapacity(k,s)&&settings.workers.length){
+        const opts=settings.workers.filter(w=>!takenToday.has(w.id)&&publicSchedule.workerIds.includes(w.id)).sort((a,b)=>(b.id===me)-(a.id===me));
+        h+=`<select class="slot-select" data-act="assign" data-date="${k}" data-site="${esc(s)}" aria-label="${esc(t("pick"))}"${opts.length?"":" disabled"}><option value="">${esc(t("pick"))}</option>${opts.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}${w.id===me?" "+esc(t("yours")):""}</option>`).join("")}</select>`;
       }else h+=`<div class="slot-empty">—</div>`;
     }
     h+=`</div>`;
@@ -539,14 +608,14 @@ function adminPanel(){
    <div class="prow"><span></span><label class="switch"><input type="checkbox" data-act="pf-hol"${pf.skipHol?" checked":""}>${esc(t("skipHol"))}</label><div class="spacer"></div><button class="btn primary small" data-act="padd">${esc(t("addPattern"))}</button></div></div>
    <div class="plist">${settings.patterns.length?settings.patterns.map(p=>`<div class="pitem"><div class="ptxt"><b>${esc(sName(p.site))}</b>　${p.wd.slice().sort().map(i=>esc(t("wd")[i])).join("・")}　${p.needed}${esc(t("people"))}<div class="pmeta">${esc(p.from.replace(/-/g,"/"))} 〜 ${esc(p.until.replace(/-/g,"/"))}${p.skipHol?"　"+esc(t("holTag")):""}</div></div><button class="xbtn" data-act="prm" data-id="${esc(p.id)}" aria-label="remove">×</button></div>`).join(""):`<p class="hint">${esc(t("noPattern"))}</p>`}</div>
    <p class="hint">${esc(t("patternHint"))}</p></div>`;
-  h+=`<div class="admin-foot"><div class="tools"><b style="font-size:13px;color:var(--navy)">${esc(t("backup"))}</b><button class="btn small" data-act="dbexport"${busy?" disabled":""}>${esc(t("exportDb"))}</button><button class="btn small" data-act="dbimport"${busy?" disabled":""}>${esc(t("importDb"))}</button></div>
+  h+=`<div class="admin-foot"><div class="tools"><button class="btn primary small" data-act="publish"${publishing||busy?" disabled":""}>${esc(t(publishing?"publishing":"publish"))}</button><b style="font-size:13px;color:var(--navy)">${esc(t("backup"))}</b><button class="btn small" data-act="dbexport"${busy?" disabled":""}>${esc(t("exportDb"))}</button><button class="btn small" data-act="dbimport"${busy?" disabled":""}>${esc(t("importDb"))}</button></div>
    <div class="tools"><button class="btn danger small" data-act="clear"${busy?" disabled":""}>${esc(t("clear"))}</button></div></div>`;
   return h+`</div></details>`;
 }
 
 function summary(sig){
   const per={};MONTHS.forEach(k=>per[k]={});
-  Object.values(signups).forEach(s=>{if(!per[s.month])return;per[s.month][s.worker]=(per[s.month][s.worker]||0)+1});
+  Object.values(signups).forEach(s=>{if(!approved(s)||!per[s.month])return;per[s.month][s.worker]=(per[s.month][s.worker]||0)+1});
   // need/open per month
   const mNeed={},mFill={};
   MONTHS.forEach(k=>{
@@ -574,7 +643,7 @@ function summary(sig){
   const [yy,mm]=month.split("-").map(Number);
   h+=`<div class="daylist"><div class="table-scroll"><table><thead><tr><th>${esc(t("month")(yy,mm))}</th><th>${esc(t("times"))}</th><th style="text-align:left">${esc(t("dayList"))}</th></tr></thead><tbody>`;
   ids.forEach(id=>{
-    const ds=Object.values(signups).filter(s=>s.worker===id&&s.month===month).sort((a,b)=>a.date<b.date?-1:1);
+    const ds=Object.values(signups).filter(s=>s.worker===id&&s.month===month&&approved(s)).sort((a,b)=>a.date<b.date?-1:1);
     const multi=settings.sites.length>1;
     h+=`<tr class="${id===me?"mine":""}"><td><span class="namecell"><span class="dot" style="background:${esc(wColor(id))}"></span>${esc(wName(id))}</span></td><td class="n">${ds.length}</td><td class="dates">${ds.map(s=>esc(Number(s.date.slice(8))+"("+t("wd")[wdOf(s.date)]+")"+(multi?" "+sName(s.site):""))).join("、")||"—"}</td></tr>`;
   });
@@ -584,7 +653,7 @@ function summary(sig){
 /* ---------- export ---------- */
 let expSite="";
 function buildText(){
-  const sig=byDate();const {m,weeks}=monthGrid(month);
+  const sig=byDate(true);const {m,weeks}=monthGrid(month);
   const sitesInMonth=new Set();weeks.flat().forEach(d=>{if(d)(sig[dkey(d)]||[]).forEach(x=>sitesInMonth.add(x.site))});
   const one=expSite||(sitesInMonth.size<=1?[...sitesInMonth][0]||"":"");
   let out=expSite?`${m}月（${sName(expSite)}）のスケジュールは以下の通りです。\n`:`${m}月のスケジュールは以下の通りです。\n`;
@@ -631,8 +700,6 @@ document.addEventListener("click",e=>{
     case "next":setMonth(MONTHS[MONTHS.indexOf(month)+1]);break;
     case "unlockask":window.shiftAdmin.login();break;
     case "lock":window.shiftAdmin.logout();break;
-    case "pwchange":askChange();break;
-    case "pwok":pwSubmit();break;
     case "print":askPrint();break;
     case "printnow":doPrint();break;
     case "printdl":printDownload();break;
@@ -642,7 +709,10 @@ document.addEventListener("click",e=>{
     case "export":exportText();break;
     case "copy":copyExp();break;
     case "close":case "closebg":document.getElementById("layer").innerHTML="";break;
-    case "rm":removeSignup(el.dataset.id);break;
+    case "rm":if(isAdmin&&confirm(lang==="ja"?"登録を削除しますか？":"Hapus pengajuan ini?"))removeSignup(el.dataset.id);break;
+    case "approve":decideSignup(el.dataset.id,"approved");break;
+    case "reject":decideSignup(el.dataset.id,"rejected");break;
+    case "publish":publishSlots();break;
     case "inc":{const k=el.dataset.date,s=el.dataset.site;setNeed(k,s,(needs(k)[s]||0)+1);break}
     case "dec":{const k=el.dataset.date,s=el.dataset.site;setNeed(k,s,(needs(k)[s]||0)-1);break}
     case "wadd":addWorker();break;
@@ -690,7 +760,6 @@ document.addEventListener("keydown",e=>{
   const act=e.target.dataset&&e.target.dataset.act;
   if(e.key==="Enter"&&act==="newname")addWorker();
   if(e.key==="Enter"&&act==="newsite")addSite();
-  if(e.key==="Enter"&&e.target.closest&&e.target.closest(".pwform")){e.preventDefault();pwSubmit()}
   if(e.key==="Escape")document.getElementById("layer").innerHTML="";
 });
 document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("details.admin"))ls("adminOpen",e.target.open?"1":"0")},true);
@@ -718,46 +787,12 @@ async function clearMonth(){
   if(!db||!isAdmin||!remoteInitialized||busy||!confirm(t("confirmClear")))return;busy=true;render();
   for(const id of Object.keys(signups).filter(id=>signups[id].month===month))await removeSignup(id);
   for(const k of Object.keys(days).filter(k=>days[k].month===month)){delete days[k];await enqueue("days/"+k,()=>db.doc("days/"+k).delete())}
-  busy=false;render();
+  await publishSlots(false);busy=false;render();
 }
 
-/* ---------- admin password (UI lock; data rules already limit writes to editors) ---------- */
-let pwMode="";
+/* ---------- modal helpers ---------- */
 function sheet(inner){document.getElementById("layer").innerHTML=`<div class="modal" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`}
 const closeSheet=()=>{document.getElementById("layer").innerHTML=""};
-async function sha(txt){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
-async function readLock(){try{const s=await db.doc("lock/admin").get();return s.exists?s.data():null}catch(e){return null}}
-async function askUnlock(){
-  const lock=await readLock();
-  if(!lock||!lock.hash){pwMode="create";
-    sheet(`<h3>${esc(t("pwNewTitle"))}</h3><p class="hint">${esc(t("pwNewHint"))}</p><div class="pwform"><label class="f">${esc(t("pwNew"))}<input class="field" type="password" id="pw1" autocomplete="new-password"></label><label class="f" style="margin-top:8px">${esc(t("pwNew2"))}<input class="field" type="password" id="pw2" autocomplete="new-password"></label></div><p class="err" id="pwerr"></p><div class="row"><button class="btn" data-act="close">${esc(t("cancel"))}</button><button class="btn primary" data-act="pwok">${esc(t("pwSet"))}</button></div>`);
-  }else{pwMode="unlock";
-    sheet(`<h3>${esc(t("pwTitle"))}</h3><div class="pwform"><input class="field" type="password" id="pw0" placeholder="${esc(t("pwPh"))}" autocomplete="current-password"></div><p class="err" id="pwerr"></p><div class="row"><button class="btn" data-act="close">${esc(t("cancel"))}</button><button class="btn primary" data-act="pwok">${esc(t("unlock"))}</button></div>`);
-  }
-  const f=document.querySelector("#layer input");if(f)f.focus();
-}
-function askChange(){pwMode="change";
-  sheet(`<h3>${esc(t("pwChange"))}</h3><div class="pwform"><label class="f">${esc(t("pwCurrent"))}<input class="field" type="password" id="pw0" autocomplete="current-password"></label><label class="f" style="margin-top:8px">${esc(t("pwNew"))}<input class="field" type="password" id="pw1" autocomplete="new-password"></label><label class="f" style="margin-top:8px">${esc(t("pwNew2"))}<input class="field" type="password" id="pw2" autocomplete="new-password"></label></div><p class="err" id="pwerr"></p><div class="row"><button class="btn" data-act="close">${esc(t("cancel"))}</button><button class="btn primary" data-act="pwok">${esc(t("pwSet"))}</button></div>`);
-  const f=document.getElementById("pw0");if(f)f.focus();
-}
-async function pwSubmit(){
-  const v=id=>{const e=document.getElementById(id);return e?e.value:""};
-  const err=m=>{const e=document.getElementById("pwerr");if(e)e.textContent=m};
-  const setNew=async()=>{const a=v("pw1"),b=v("pw2");
-    if(a.length<4){err(t("pwShort"));return false}if(a!==b){err(t("pwMismatch"));return false}
-    const salt=crypto.getRandomValues(new Uint32Array(4)).join("-");
-    try{await db.doc("lock/admin").set({salt,hash:await sha(salt+"|"+a)})}catch(e){err(t("saveErr"));return false}
-    return true};
-  if(pwMode==="create"){if(await setNew()){unlockOk()}}
-  else if(pwMode==="unlock"){const lock=await readLock();
-    if(lock&&lock.hash===await sha(lock.salt+"|"+v("pw0")))unlockOk();else err(t("pwWrong"))}
-  else if(pwMode==="change"){const lock=await readLock();
-    if(!lock||lock.hash!==await sha(lock.salt+"|"+v("pw0"))){err(t("pwWrong"));return}
-    if(await setNew()){closeSheet();toast(t("pwChanged"))}}
-}
-function unlockOk(){adminView=true;try{sessionStorage.setItem("adminOk","1")}catch(_){}closeSheet();render()}
-
-/* ---------- print (A4 landscape, one month per page) ---------- */
 const PRINT_CSS=`
 @page{size:A4 landscape;margin:8mm}
 .pp{width:281mm;height:193mm;display:flex;flex-direction:column;gap:3mm;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;color:#1c2430;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:hidden;break-after:page}
@@ -785,7 +820,7 @@ const PRINT_CSS=`
 .pp-f .dot{width:2.6mm;height:2.6mm;border-radius:50%;display:inline-block}
 .pp-f .dt{margin-left:auto;color:#6b7482;font-size:7pt}`;
 function printHTML(){
-  const sig=byDate();const {y,m,weeks}=monthGrid(month);
+  const sig=byDate(true);const {y,m,weeks}=monthGrid(month);
   const used=new Set();
   weeks.flat().forEach(d=>{if(!d)return;const k=dkey(d);if(Object.keys(needs(k)).length||(sig[k]||[]).length)used.add((d.getDay()+6)%7)});
   const cols=[0,1,2,3,4,5,6].filter(i=>i<5||used.has(i));
@@ -803,7 +838,7 @@ function printHTML(){
       h+=`</td>`});
     h+=`</tr>`;
   });
-  const cnt={};Object.values(signups).forEach(s=>{if(s.month===month)cnt[s.worker]=(cnt[s.worker]||0)+1});
+  const cnt={};Object.values(signups).forEach(s=>{if(s.month===month&&approved(s))cnt[s.worker]=(cnt[s.worker]||0)+1});
   const ids=[...settings.workers.map(w=>w.id),...Object.keys(cnt).filter(id=>!wById(id))];
   const now=new Date();
   h+=`</tbody></table><div class="pp-f"><span class="lbl">${esc(t("monthTotal"))}</span>${ids.map(id=>`<span class="w"><span class="dot" style="background:${esc(wColor(id))}"></span>${esc(wName(id))} <b>${cnt[id]||0}</b></span>`).join("")}<span class="dt">${esc(t("printedAt"))} ${now.getFullYear()}/${now.getMonth()+1}/${now.getDate()}</span></div></div>`;
@@ -857,7 +892,7 @@ async function doImport(){
     for(const k of delSig){await db.doc("signups/"+k).delete();step()}
     for(const k of dayIds){await db.doc("days/"+k).set(data.days[k]);step()}
     for(const k of sigIds){await db.doc("signups/"+k).set(data.signups[k]);step()}
-    toast(t("imported"));
+    await publishSlots(false);toast(t("imported"));
   }catch(e){handleErr(e)}
   busy=false;render();
 }
@@ -891,6 +926,7 @@ async function init(){
  const pg=document.createElement("style");pg.textContent="@page{size:A4 landscape;margin:8mm}";document.head.appendChild(pg);
  try{db=await window.claude.use('db');dl=await window.claude.use('downloads');}catch(e){dbMissing=true;clearTimeout(slowTimer);render();return}
  isAdmin=window.shiftAdmin.isAdmin();canWrite=isAdmin;adminView=isAdmin;
+ db.doc('publicSchedule/main').onSnapshot(s=>{publicSchedule=s.exists?s.data():null;render()},onErr);
  db.doc('settings/main').onSnapshot(s=>{remoteSettings=s;applySnapshot()},onErr);
  db.collection('days').onSnapshot(s=>{const o={};s.docs.forEach(d=>{const v=d.data();if(v&&v.ov&&typeof v.ov==='object')o[d.id]=v});remoteDays=o;applySnapshot()},onErr);
  db.collection('signups').onSnapshot(s=>{const o={};s.docs.forEach(d=>{const v=d.data();if(v&&v.date&&v.worker)o[d.id]=v});remoteSignups=o;applySnapshot()},onErr);

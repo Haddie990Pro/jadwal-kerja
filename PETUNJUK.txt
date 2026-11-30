@@ -1,0 +1,34 @@
+JADWAL BRC / MIF — PUBLIC SIGNUP + ADMIN APPROVAL
+
+1. Login sebagai admin di versi lama, ekspor backup JSON sebagai cadangan.
+2. Buka Firebase Console > project jadwal-kerja-brc-mif > Firestore Database > Rules.
+   Salin isi firestore.rules, ganti rules lama untuk aplikasi ini, lalu Publish.
+   Jika project juga melayani aplikasi lain, gabungkan rules secara hati-hati.
+3. Upload index.html ke lokasi yang sama di repository GitHub Pages (replace file lama).
+   firebase-config.js tidak berubah; tetap gunakan file yang sudah ada.
+   Tidak perlu upload firestore.rules atau PETUNJUK.txt ke GitHub Pages.
+4. Setelah GitHub Pages selesai deploy, refresh halaman (Ctrl+F5).
+5. Login admin, buka menu admin, klik Sinkronkan slot publik.
+   Tidak perlu impor ulang backup yang sudah tersimpan di Firebase.
+6. Buka halaman yang sama di jendela incognito. Pilih nama pada slot kosong.
+   Konfirmasi pengajuan; status menjadi Menunggu (◷). Login admin di jendela lain,
+   tekan ✓ untuk menyetujui atau ✕ untuk menolak. Tolak membuka slot lagi.
+   Untuk mengizinkan nama yang ditolak mengajukan ulang pada tanggal yang sama,
+   admin perlu menghapus pengajuan yang ditolak terlebih dahulu.
+
+Data lama tanpa status dianggap approved. Rekap, cetak, dan ekspor teks hanya
+menghitung approved. Pending menahan slot pada UI, rejected tidak menahan slot.
+Pengubahan kebutuhan/pola/pekerja akan mencoba menyinkronkan slot publik otomatis.
+Jika gagal, klik Sinkronkan slot publik secara manual.
+
+Batasan: tanpa autentikasi pekerja, siapa pun yang memiliki link dapat memilih
+nama pekerja lain. Rules membatasi pembuatan dokumen baru menjadi pending untuk
+nama dan tanggal/lokasi yang dipublikasikan; pengunjung tidak bisa mengubah atau
+menghapus dokumen. Transaksi aplikasi mengecek kapasitas, tetapi rules belum
+menegakkan kuota/jumlah slot terhadap klien yang memodifikasi kode sendiri.
+Admin tetap harus mengecek identitas dan kapasitas. Semua nama dan status publik.
+Jangan gunakan rules allow write: if true. Untuk keamanan lebih kuat, gunakan
+akun/PIN pekerja yang diverifikasi server dan validasi kapasitas server-side.
+
+Pengujian: sintaks JavaScript dan alur UI Chromium dengan Firebase simulasi lulus.
+Rules dan transaksi belum diuji pada Firebase project produksi atau emulator.
